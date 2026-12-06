@@ -1,0 +1,47 @@
+name: Fetch rewards and publish test page
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: reward-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check source permission
+        env:
+          ALLOWED: ${{ vars.SOURCE_PERMISSION_CONFIRMED }}
+        run: |
+          if [ "$ALLOWED" != "true" ]; then
+            echo 'Confirm permission for both sources before enabling fetching.'
+            exit 1
+          fi
+      - name: Run tests
+        run: python -m unittest -v
+      - name: Fetch genuine rewards
+        run: python fetch_rewards.py --source Alucare --source Mobi.gg --permission-confirmed
+      - name: Prepare public test site
+        run: |
+          mkdir -p site/output
+          cp index.html site/
+          cp output/rewards.json output/last_run.json site/output/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment
